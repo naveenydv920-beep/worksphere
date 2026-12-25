@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { clearEmployees, getEmployees, getTenantData, restoreAuditLogs } from './services/api'
 import RiskDashboard from './components/RiskDashboard'
 import HandoverModal from './components/HandoverModal'
+import { LOAD_WEIGHTS, TransferModal } from './components/TransferTools'
 
 const TENANT_ID = 'acme-corp-01'
 const STORAGE_KEY = 'worksphere_acme_corp_01_v1'
-const LOAD_WEIGHTS = { Critical: 18, High: 12, Medium: 7, Low: 7 }
 
 function readStoredData() {
   try {
@@ -54,6 +54,8 @@ export default function App() {
   const [data, setData] = useState({ employees: [], tasks: [], auditLogs: [] })
   const [selectedEmployee, setSelectedEmployee] = useState(null)
 
+  const [transferId, setTransferId] = useState(null)
+
   useEffect(() => {
     const stored = readStoredData()
     if (stored) {
@@ -91,6 +93,12 @@ export default function App() {
     setData(prev => reassignTask(prev, taskId, newAssigneeId))
   }
 
+  const transfer = (source, ids, to) => ids.reduce((next, id) => reassignTask(next, id, to), source)
+
+  const handleTransfer = (ids, to, log) => {
+    setData(prev => ({ ...transfer(prev, ids, to), auditLogs: [...prev.auditLogs, log] }))
+  }
+
   const handleReset = () => {
     try {
       localStorage.removeItem(STORAGE_KEY)
@@ -110,6 +118,7 @@ export default function App() {
         auditLogs={data.auditLogs}
         onSelectEmployee={setSelectedEmployee}
         onEmployeeAdded={handleEmployeeAdded}
+        onTransfer={employee => setTransferId(employee.id)}
       />
 
       <div className="px-4 pb-6 sm:px-8">
@@ -151,6 +160,17 @@ export default function App() {
           </ul>
         </section>
       </div>
+
+      {transferId && (
+        <TransferModal
+          fromId={transferId}
+          data={data}
+          latestHash={data.auditLogs[data.auditLogs.length - 1]?.current_hash || '0'.repeat(64)}
+          preview={(ids, to) => transfer(data, ids, to)}
+          onConfirm={handleTransfer}
+          onClose={() => setTransferId(null)}
+        />
+      )}
 
       {currentEmployee && (
         <HandoverModal

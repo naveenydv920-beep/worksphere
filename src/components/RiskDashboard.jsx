@@ -9,6 +9,7 @@ import {
 import { computeAuditHash } from '../services/api.js';
 import AddEmployeeModal from './AddEmployeeModal.jsx';
 import ProfileDrawer from './ProfileDrawer.jsx';
+import { BusFactorCard, ExitSimulator } from './TransferTools.jsx';
 
 const RED = '#EF4444';
 const AMBER = '#F59E0B';
@@ -92,6 +93,19 @@ function SimulateButton({ employee, onSelect }) {
   );
 }
 
+function TransferButton({ employee, activeCount, onTransfer }) {
+  if (!activeCount) return null;
+  const tone = employee.current_load >= 80
+    ? 'border-[#6366F1] bg-[#6366F1] text-white hover:bg-indigo-400'
+    : 'border-slate-700 text-slate-300 hover:bg-slate-800';
+  return (
+    <button type="button" onClick={() => onTransfer?.(employee)} aria-label={`Transfer work from ${employee.name}`}
+      className={`cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-indigo-300 ${tone}`}>
+      Transfer Work
+    </button>
+  );
+}
+
 function ChainPill({ chain }) {
   const views = {
     verified: ['emerald', Link2, `Audit Chain Verified · ${chain.head?.slice(0, 8)}…${chain.head?.slice(-6)}`],
@@ -119,7 +133,7 @@ function NameButton({ employee, onOpen }) {
   );
 }
 
-export default function RiskDashboard({ employees = [], tasks = [], auditLogs = [], onSelectEmployee, onEmployeeAdded }) {
+export default function RiskDashboard({ employees = [], tasks = [], auditLogs = [], onSelectEmployee, onEmployeeAdded, onTransfer }) {
   const [adding, setAdding] = useState(false);
   const [profile, setProfile] = useState(null);
   const chain = useAuditChain(auditLogs);
@@ -223,6 +237,11 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
           </div>
         </section>
 
+        <div className="grid gap-4 lg:grid-cols-2">
+          <ExitSimulator employees={employees} tasks={tasks} score={score} />
+          <BusFactorCard employees={employees} tasks={tasks} />
+        </div>
+
         {highRisk.length > 0 && (
           <section aria-label="High-risk alerts" className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-4">
             <h2 className="flex items-center gap-3 font-medium">
@@ -233,7 +252,7 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
               Work depends too heavily on these people
             </h2>
             <ul className="mt-3 divide-y divide-[#EF4444]/20">
-              {highRisk.map(({ employee, severe }) => (
+              {highRisk.map(({ employee, activeCount, severe }) => (
                 <li key={employee.id} className="flex flex-wrap items-center justify-between gap-3 py-3 last:pb-0">
                   <p className="flex items-center gap-2 text-sm">
                     <AlertTriangle className="size-4 text-[#EF4444]" aria-hidden="true" />
@@ -241,7 +260,10 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
                       <strong><NameButton employee={employee} onOpen={setProfile} /></strong>: {employee.current_load}% load, {severe} open Critical/High {severe === 1 ? 'task' : 'tasks'}
                     </span>
                   </p>
-                  <SimulateButton employee={employee} onSelect={onSelectEmployee} />
+                  <div className="flex flex-wrap gap-2">
+                    <TransferButton employee={employee} activeCount={activeCount} onTransfer={onTransfer} />
+                    <SimulateButton employee={employee} onSelect={onSelectEmployee} />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -282,6 +304,7 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
                     <div className="h-full rounded-full" style={{ width: `${employee.current_load}%`, background: loadColor(employee.current_load) }} />
                   </div>
                 </div>
+                <TransferButton employee={employee} activeCount={activeCount} onTransfer={onTransfer} />
                 <SimulateButton employee={employee} onSelect={onSelectEmployee} />
               </article>
             ))}
