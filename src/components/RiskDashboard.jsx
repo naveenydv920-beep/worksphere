@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle, ArrowRightLeft, LayoutDashboard, Link2, Link2Off, ListChecks, Loader2, ScrollText,
-  ShieldCheck, Users, Waypoints,
+  AlertTriangle, ArrowRight, ArrowRightLeft, Ban, Flag, LayoutDashboard, Link2, Link2Off, ListChecks, Loader2,
+  RefreshCw, ScrollText, ShieldCheck, Users, Waypoints,
 } from 'lucide-react';
 import {
   Bar, BarChart, CartesianGrid, PolarAngleAxis, RadialBar, RadialBarChart,
@@ -45,8 +45,22 @@ const TASK_FILTERS = [
   { id: 'pending', label: 'Pending', match: (t) => t.status === 'Pending' },
 ];
 
-// Shown separately (or internal) in the audit log; every other text field is listed as recorded.
+// Shown separately (or internal) in the audit log; every other text field is read for display.
 const LOG_META = ['id', 'tenant_id', 'prev_hash', 'current_hash', 'created_at', 'timestamp'];
+const TYPE_KEYS = ['action', 'action_type', 'event', 'event_type', 'type'];
+const EVENT_CODE = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/;
+
+// First match wins. Display only: the stored log is never changed, so the hashes still verify.
+const EVENT_STYLES = [
+  { match: /BLOCK/, tone: 'red', icon: Ban },
+  { match: /RISK|FLAG/, tone: 'amber', icon: Flag },
+  { match: /TRANSFER|HANDOVER|REASSIGN/, tone: 'emerald', icon: ArrowRightLeft },
+  { match: /STATUS/, tone: 'indigo', icon: RefreshCw },
+];
+const EVENT_TITLES = { RISK_FLAGGED: 'Risk Flag Raised', STATUS_CHANGE: 'Status Changed' };
+
+const titleCase = (code) => code.toLowerCase().split(/[_\s]+/).filter(Boolean)
+  .map((word) => word[0].toUpperCase() + word.slice(1)).join(' ');
 
 const loadColor = (load) => (load >= 80 ? RED : load >= 65 ? AMBER : EMERALD);
 
@@ -156,25 +170,74 @@ function SectionHeader({ tab, children }) {
   );
 }
 
-function AuditLog({ logs }) {
+/** Turns a raw log into a title, readable sentences and a date, swapping IDs for names. */
+function describeLog(log, labels) {
+  const fields = Object.entries(log).filter(([key, value]) => !LOG_META.includes(key) && typeof value === 'string' && value);
+  const typeField = fields.find(([key]) => TYPE_KEYS.includes(key)) ?? fields.find(([, value]) => EVENT_CODE.test(value));
+  const code = typeField?.[1].toUpperCase().replace(/\s+/g, '_') ?? '';
+  const readable = (text) => text.replace(/[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*/g, (word) => labels.get(word) ?? word);
+  const lines = fields
+    .filter((field) => field !== typeField)
+    .map(([key, value]) => (labels.has(value)
+      ? `${titleCase(key.replace(/_?id$/i, '') || 'record')}: ${labels.get(value)}`
+      : readable(value)));
+  const at = new Date(log.created_at ?? log.timestamp ?? NaN);
+
+  return {
+    title: EVENT_TITLES[code] ?? (code ? titleCase(code) : 'Activity Recorded'),
+    style: EVENT_STYLES.find(({ match }) => match.test(code)) ?? { tone: 'slate', icon: ScrollText },
+    lines,
+    at: Number.isNaN(at.getTime()) ? null : at,
+  };
+}
+
+function AuditEntry({ log, labels }) {
+  const [showHash, setShowHash] = useState(false);
+  const { title, style: { tone, icon: Icon }, lines, at } = describeLog(log, labels);
+  const panelId = `hash-${log.current_hash}`;
+
   return (
-    <section aria-labelledby="audit-log-heading" className={`${CARD} overflow-hidden`}>
-      <h3 id="audit-log-heading" className="p-4 text-lg font-semibold">Audit Chain and handover history</h3>
-      {!logs.length && <p className="px-4 pb-4 text-sm text-slate-400">No audit entries yet.</p>}
-      <ol className="divide-y divide-slate-800 border-t border-slate-800">
-        {[...logs].reverse().map((log) => {
-          const at = log.created_at ?? log.timestamp;
-          return (
-            <li key={log.current_hash} className="space-y-1 px-4 py-3">
-              {Object.entries(log)
-                .filter(([key, value]) => !LOG_META.includes(key) && typeof value === 'string' && value)
-                .map(([key, value]) => <p key={key} className="break-words text-sm">{value}</p>)}
-              {at && <p className="text-xs text-slate-400">{new Date(at).toLocaleString('en-GB', { timeZoneName: 'short' })}</p>}
-              <p className="break-all font-mono text-xs text-slate-500">Hash {log.current_hash}</p>
-              <p className="break-all font-mono text-xs text-slate-500">Previous {log.prev_hash}</p>
-            </li>
-          );
-        })}
+    <li className="relative pl-12">
+      <span className="absolute left-0 top-4 z-10 grid size-9 place-items-center rounded-full bg-[#0F172A]" aria-hidden="true">
+        <span className={`grid size-9 place-items-center rounded-full border ${TONES[tone]}`}>
+          <Icon className="size-4" />
+        </span>
+      </span>
+      <article className={`${CARD} space-y-2 p-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="font-semibold">{title}</h4>
+          {at && (
+            <time dateTime={at.toISOString()} className="text-xs text-slate-400">
+              {at.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}
+            </time>
+          )}
+        </div>
+        {lines.map((text, i) => <p key={i} className="break-words text-sm text-slate-300">{text}</p>)}
+        <button
+          type="button"
+          onClick={() => setShowHash((shown) => !shown)}
+          aria-expanded={showHash}
+          aria-controls={panelId}
+          className="cursor-pointer text-xs text-slate-500 underline-offset-2 hover:text-slate-300 hover:underline focus-visible:outline-2 focus-visible:outline-indigo-300"
+        >
+          {showHash ? 'Hide' : 'Show'} verification hash
+        </button>
+        <div id={panelId} hidden={!showHash} className="space-y-1 rounded-lg bg-slate-950/60 p-3">
+          <p className="break-all font-mono text-xs text-slate-400">Hash {log.current_hash}</p>
+          <p className="break-all font-mono text-xs text-slate-400">Previous {log.prev_hash}</p>
+        </div>
+      </article>
+    </li>
+  );
+}
+
+function AuditLog({ logs, labels }) {
+  return (
+    <section aria-labelledby="audit-log-heading" className="space-y-3">
+      <h3 id="audit-log-heading" className="text-lg font-semibold">Audit Chain and handover history</h3>
+      {!logs.length && <p className="text-sm text-slate-400">No audit entries yet.</p>}
+      <ol className="relative space-y-3 before:absolute before:inset-y-4 before:left-[1.1rem] before:w-px before:bg-slate-800">
+        {[...logs].reverse().map((log) => <AuditEntry key={log.current_hash} log={log} labels={labels} />)}
       </ol>
     </section>
   );
@@ -228,6 +291,7 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
   );
   const names = useMemo(() => new Map(employees.map((e) => [e.id, e.name])), [employees]);
   const titles = useMemo(() => new Map(tasks.map((t) => [t.id, t.title])), [tasks]);
+  const labels = useMemo(() => new Map([...names, ...titles]), [names, titles]);
 
   const highRisk = profiles.filter((p) => p.risk === 'High');
   const under80 = employees.filter((e) => e.current_load < 80).length;
@@ -253,6 +317,25 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
     window.scrollTo(0, 0);
   };
 
+  const openTasks = tasks.filter((t) => t.status !== 'Done');
+  const blocked = openTasks.filter((t) => t.status === 'Blocked').length;
+  const severeOpen = openTasks.filter((t) => ['Critical', 'High'].includes(t.complexity)).length;
+  const overloaded = employees.length - under80;
+  const showTasks = (filter) => {
+    setTaskFilter(filter);
+    changeTab('tasks');
+  };
+  const snapshot = [
+    { label: 'Open Tasks', value: openTasks.length, color: 'text-slate-100' },
+    { label: 'Blocked Tasks', value: blocked, color: blocked ? 'text-[#EF4444]' : 'text-[#10B981]' },
+    { label: 'Critical/High Tasks', value: severeOpen, color: severeOpen ? 'text-[#F59E0B]' : 'text-[#10B981]' },
+  ];
+  const attention = [
+    blocked && { text: `${blocked} blocked ${blocked === 1 ? 'task' : 'tasks'}`, action: 'View blockers', go: () => showTasks('blocked') },
+    severeOpen && { text: `${severeOpen} open Critical/High ${severeOpen === 1 ? 'task' : 'tasks'}`, action: 'Review tasks', go: () => showTasks('severe') },
+    overloaded && { text: `${overloaded} ${overloaded === 1 ? 'person' : 'people'} at 80% load or more`, action: 'Rebalance work', go: () => changeTab('transfer') },
+  ].filter(Boolean);
+
   return (
     <div className="min-h-screen bg-[#0F172A] px-4 pt-6 pb-24 text-slate-100 sm:px-8">
       <div className="mx-auto max-w-7xl space-y-6">
@@ -268,6 +351,40 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
         {tab === 'overview' && (
           <div className="space-y-6">
             <SectionHeader tab={overviewTab} />
+
+            <section aria-label="Quick snapshot" className="grid grid-cols-3 gap-3 sm:gap-4">
+              {snapshot.map(({ label, value, color }) => (
+                <div key={label} className={`${CARD} p-3 sm:p-4`}>
+                  <h3 className="text-xs font-medium text-slate-400 sm:text-sm">{label}</h3>
+                  <p className={`mt-1 text-2xl font-semibold tabular-nums sm:text-3xl ${color}`}>{value}</p>
+                </div>
+              ))}
+            </section>
+
+            {attention.length > 0 && (
+              <section aria-labelledby="attention-heading" className={`${CARD} flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between`}>
+                <h3 id="attention-heading" className="flex items-center gap-2 text-sm font-semibold">
+                  <AlertTriangle className="size-4 text-[#F59E0B]" aria-hidden="true" />
+                  Needs Attention
+                </h3>
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                  {attention.map(({ text, action, go }) => (
+                    <button
+                      key={action}
+                      type="button"
+                      onClick={go}
+                      className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-slate-700 px-3 py-2 text-left text-sm text-slate-300 transition-colors hover:border-[#6366F1] hover:bg-[#6366F1]/10 focus-visible:outline-2 focus-visible:outline-indigo-300"
+                    >
+                      <span>{text}</span>
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-indigo-300">
+                        {action}
+                        <ArrowRight className="size-3.5" aria-hidden="true" />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
 
           <section aria-label="Key metrics" className="grid gap-4 lg:grid-cols-4">
             <div className={`${CARD} p-5`}>
@@ -472,7 +589,6 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
 
         <div hidden={tab !== 'transfer'} className="space-y-6">
           <SectionHeader tab={transferTab} />
-          <ExitSimulator employees={employees} tasks={tasks} score={score} />
           {reassignConsole}
           <section aria-labelledby="quick-transfer-heading" className={`${CARD} space-y-3 p-5`}>
             <div>
@@ -502,6 +618,7 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
               </button>
             </div>
           </section>
+          <ExitSimulator employees={employees} tasks={tasks} score={score} />
         </div>
 
         <div hidden={tab !== 'audit'} className="space-y-6">
@@ -522,7 +639,7 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
               Reset Demo Data
             </button>
           </section>
-          <AuditLog logs={auditLogs} />
+          <AuditLog logs={auditLogs} labels={labels} />
         </div>
       </div>
       <BottomNav active={tab} onChange={changeTab} />
