@@ -1,7 +1,52 @@
 export const TENANT_ID = 'acme-corp-01';
 
+// Demo profile details, merged into each employee by id.
+const PROFILES = {
+  'emp-001': {
+    email: 'virat@acme-corp.demo', qualification: 'B.Tech, Computer Science', experienceYears: 9,
+    problemSolvingScore: 9, problemSolvingNote: 'Traces payment failures to root cause quickly.',
+    activeTasks: [{ title: 'Migrate payment gateway to v3 API', completionPercent: 60 }, { title: 'Fix settlement reconciliation mismatch', completionPercent: 35 }, { title: 'Rotate production JWT signing keys', completionPercent: 0 }, { title: 'Enforce tenant_id row-level isolation', completionPercent: 55 }, { title: 'Optimize invoice generation queries', completionPercent: 0 }],
+  },
+  'emp-002': {
+    email: 'naveen@acme-corp.demo', qualification: 'B.E., Information Technology', experienceYears: 4,
+    problemSolvingScore: 7, problemSolvingNote: 'Methodical debugger who documents each fix.',
+    activeTasks: [{ title: 'Cache tenant lookups in Redis', completionPercent: 40 }],
+  },
+  'emp-003': {
+    email: 'isha@acme-corp.demo', qualification: 'B.Tech, Electronics and Communication', experienceYears: 6,
+    problemSolvingScore: 8, problemSolvingNote: 'Stays calm and structured during incidents.',
+    activeTasks: [{ title: 'Automate database failover drill', completionPercent: 70 }],
+  },
+  'emp-004': {
+    email: 'vivek@acme-corp.demo', qualification: 'B.Tech, Computer Science', experienceYears: 7,
+    problemSolvingScore: 8, problemSolvingNote: 'Breaks vague UI problems into small components.',
+    activeTasks: [{ title: 'Build handover risk dashboard', completionPercent: 65 }],
+  },
+  'emp-005': {
+    email: 'abhishek@acme-corp.demo', qualification: 'BCA', experienceYears: 3,
+    problemSolvingScore: 7, problemSolvingNote: 'Good at reproducing edge-case bugs.',
+    activeTasks: [{ title: 'Write payment regression test suite', completionPercent: 0 }],
+  },
+  'emp-006': {
+    email: 'sakshi@acme-corp.demo', qualification: 'MBA, Product Management', experienceYears: 8,
+    problemSolvingScore: 8, problemSolvingNote: 'Resolves scope conflicts with clear trade-offs.',
+    activeTasks: [{ title: 'Draft Q2 billing roadmap', completionPercent: 30 }],
+  },
+  'emp-007': {
+    email: 'nikita@acme-corp.demo', qualification: 'M.Tech, Cyber Security', experienceYears: 5,
+    problemSolvingScore: 9, problemSolvingNote: 'Spots threat paths early in design reviews.',
+    activeTasks: [{ title: 'Review API access audit findings', completionPercent: 0 }],
+  },
+  'emp-008': {
+    email: 'sambhavi@acme-corp.demo', qualification: 'M.Sc., Data Science', experienceYears: 3,
+    problemSolvingScore: 7, problemSolvingNote: 'Validates data carefully before drawing conclusions.',
+    activeTasks: [{ title: 'Clean up nightly ETL pipeline', completionPercent: 50 }],
+  },
+};
+
 const employee = (id, name, role, department, current_load, skills, status = 'Active') => ({
   id, tenant_id: TENANT_ID, name, role, department, current_load, skills, status,
+  ...PROFILES[id],
 });
 
 export const employees = [

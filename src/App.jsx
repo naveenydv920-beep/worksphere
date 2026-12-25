@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getTenantData, restoreAuditLogs } from './services/api'
+import { clearEmployees, getEmployees, getTenantData, restoreAuditLogs } from './services/api'
 import RiskDashboard from './components/RiskDashboard'
 import HandoverModal from './components/HandoverModal'
 
@@ -19,6 +19,14 @@ function readStoredData() {
   } catch {
     return null
   }
+}
+
+// The snapshot wins for existing people (it holds reassigned loads). The employee store
+// fills in missing fields and adds anyone the snapshot has never seen.
+function mergeEmployees(snapshot, saved) {
+  const byId = new Map(saved.map(e => [e.id, e]))
+  snapshot.forEach(e => byId.set(e.id, { ...byId.get(e.id), ...e }))
+  return [...byId.values()]
 }
 
 function reassignTask(data, taskId, newAssigneeId) {
@@ -50,7 +58,9 @@ export default function App() {
     const stored = readStoredData()
     if (stored) {
       restoreAuditLogs(TENANT_ID, stored.auditLogs)
-      setData(stored)
+      getEmployees(TENANT_ID).then(saved =>
+        setData({ ...stored, employees: mergeEmployees(stored.employees, saved) })
+      )
     } else {
       getTenantData(TENANT_ID).then(setData)
     }
@@ -73,6 +83,10 @@ export default function App() {
     setData(prev => ({ ...prev, auditLogs: [...prev.auditLogs, newLog] }))
   }
 
+  const handleEmployeeAdded = (employee) => {
+    setData(prev => ({ ...prev, employees: [...prev.employees, employee] }))
+  }
+
   const handleReassign = (taskId, newAssigneeId) => {
     setData(prev => reassignTask(prev, taskId, newAssigneeId))
   }
@@ -80,6 +94,7 @@ export default function App() {
   const handleReset = () => {
     try {
       localStorage.removeItem(STORAGE_KEY)
+      clearEmployees(TENANT_ID)
     } catch (error) {
       console.warn('Could not clear WorkSphere data', error)
     }
@@ -94,6 +109,7 @@ export default function App() {
         tasks={data.tasks}
         auditLogs={data.auditLogs}
         onSelectEmployee={setSelectedEmployee}
+        onEmployeeAdded={handleEmployeeAdded}
       />
 
       <div className="px-4 pb-6 sm:px-8">

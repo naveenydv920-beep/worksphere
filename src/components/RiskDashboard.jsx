@@ -7,6 +7,8 @@ import {
   ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { computeAuditHash } from '../services/api.js';
+import AddEmployeeModal from './AddEmployeeModal.jsx';
+import ProfileDrawer from './ProfileDrawer.jsx';
 
 const RED = '#EF4444';
 const AMBER = '#F59E0B';
@@ -109,7 +111,17 @@ function ChainPill({ chain }) {
   );
 }
 
-export default function RiskDashboard({ employees = [], tasks = [], auditLogs = [], onSelectEmployee }) {
+function NameButton({ employee, onOpen }) {
+  return (
+    <button type="button" onClick={() => onOpen(employee)} className="cursor-pointer text-left hover:underline">
+      {employee.name}
+    </button>
+  );
+}
+
+export default function RiskDashboard({ employees = [], tasks = [], auditLogs = [], onSelectEmployee, onEmployeeAdded }) {
+  const [adding, setAdding] = useState(false);
+  const [profile, setProfile] = useState(null);
   const chain = useAuditChain(auditLogs);
   const tenantId = employees[0]?.tenant_id ?? 'acme-corp-01';
 
@@ -149,6 +161,13 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
               Tenant: {tenantId} • RLS Protected
             </Badge>
             <ChainPill chain={chain} />
+            <button
+              type="button"
+              onClick={() => setAdding(true)}
+              className="cursor-pointer rounded-lg bg-[#6366F1] px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-400"
+            >
+              + Add Employee
+            </button>
           </div>
         </header>
 
@@ -219,7 +238,7 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
                   <p className="flex items-center gap-2 text-sm">
                     <AlertTriangle className="size-4 text-[#EF4444]" aria-hidden="true" />
                     <span>
-                      <strong>{employee.name}</strong>: {employee.current_load}% load, {severe} open Critical/High {severe === 1 ? 'task' : 'tasks'}
+                      <strong><NameButton employee={employee} onOpen={setProfile} /></strong>: {employee.current_load}% load, {severe} open Critical/High {severe === 1 ? 'task' : 'tasks'}
                     </span>
                   </p>
                   <SimulateButton employee={employee} onSelect={onSelectEmployee} />
@@ -234,10 +253,14 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
           {!profiles.length && <p className="text-sm text-slate-400">No employees for this tenant yet.</p>}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {profiles.map(({ employee, activeCount, risk }) => (
-              <article key={employee.id} className={`${CARD} flex flex-col gap-4 p-4`}>
+              <article
+                key={employee.id}
+                onClick={(e) => !e.target.closest('button') && setProfile(employee)}
+                className={`${CARD} flex cursor-pointer flex-col gap-4 p-4`}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h3 className="font-semibold">{employee.name}</h3>
+                    <h3 className="font-semibold"><NameButton employee={employee} onOpen={setProfile} /></h3>
                     <p className="text-sm text-slate-300">{employee.role}</p>
                     <p className="text-xs text-slate-400">{employee.department}, {employee.status}</p>
                   </div>
@@ -281,7 +304,9 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
                   <tr key={task.id} className="hover:bg-slate-800/40">
                     <td className="px-4 py-3 font-medium">{task.title}</td>
                     <td className="px-4 py-3 text-slate-300">{task.project_name}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-300">{names.get(task.assignee_id) ?? 'Unassigned'}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-slate-300">{names.has(task.assignee_id)
+                        ? <NameButton employee={employees.find((e) => e.id === task.assignee_id)} onOpen={setProfile} />
+                        : 'Unassigned'}</td>
                     <td className="px-4 py-3"><Badge tone={COMPLEXITY_TONE[task.complexity] ?? 'slate'}>{task.complexity}</Badge></td>
                     <td className="whitespace-nowrap px-4 py-3 tabular-nums text-slate-300">
                       {task.deadline
@@ -302,6 +327,14 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
           </div>
         </section>
       </div>
+      {adding && (
+        <AddEmployeeModal
+          tenantId={tenantId}
+          onClose={() => setAdding(false)}
+          onAdded={onEmployeeAdded}
+        />
+      )}
+      {profile && <ProfileDrawer employee={profile} onClose={() => setProfile(null)} />}
     </div>
   );
 }

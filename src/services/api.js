@@ -1,4 +1,4 @@
-import { employees, tasks, auditLogs } from '../data/mockData.js';
+import { employees as seedEmployees, tasks, auditLogs } from '../data/mockData.js';
 
 /**
  * Mock adapter layer. Client-side tenant filtering is for the demo only:
@@ -51,7 +51,7 @@ export async function getTenantData(tenantId) {
     structuredClone(records.filter((record) => record.tenant_id === tenantId));
 
   return {
-    employees: scoped(employees),
+    employees: await getEmployees(tenantId),
     tasks: scoped(tasks),
     auditLogs: scoped(auditStore),
   };
@@ -139,4 +139,70 @@ export async function appendAuditLog(prevHash, action, summary, tenantId, actorI
   }
   auditStore.push(entry);
   return { ...entry };
+}
+// Employee CRUD. localStorage holds only added or edited records, merged over the seed data by id.
+const employeeKey = (tenantId) => `worksphere:employees:${tenantId}`;
+
+function readStored(tenantId) {
+  try {
+    const value = JSON.parse(localStorage.getItem(employeeKey(tenantId)));
+    return Array.isArray(value) ? value.filter((e) => e?.tenant_id === tenantId) : [];
+  } catch {
+    return []; // Unavailable or corrupt storage falls back to the seed data.
+  }
+}
+
+function saveEmployee(record) {
+  const others = readStored(record.tenant_id).filter((e) => e.id !== record.id);
+  try {
+    localStorage.setItem(employeeKey(record.tenant_id), JSON.stringify([...others, record]));
+  } catch {
+    throw new Error('Could not save: browser storage is full or blocked');
+  }
+}
+
+export async function getEmployees(tenantId) {
+  requireText(tenantId, 'tenantId');
+  const byId = new Map(
+    [...seedEmployees, ...readStored(tenantId)]
+      .filter((e) => e.tenant_id === tenantId)
+      .map((e) => [e.id, e]),
+  );
+  return structuredClone([...byId.values()]);
+}
+
+export async function addEmployee(tenantId, data) {
+  requireText(data?.name, 'name');
+  requireText(data?.role, 'role');
+  requireText(data?.email, 'email');
+  const email = data.email.trim().toLowerCase();
+  const existing = await getEmployees(tenantId);
+  if (existing.some((e) => e.email?.toLowerCase() === email)) {
+    throw new Error('An employee with this email already exists');
+  }
+  const record = {
+    department: 'Unassigned',
+    status: 'Active',
+    skills: [],
+    activeTasks: [],
+    current_load: 0,
+    ...data,
+    email,
+    id: `emp-${Date.now().toString(36)}`,
+    tenant_id: tenantId,
+  };
+  saveEmployee(record);
+  return record;
+}
+
+export async function updateEmployee(tenantId, id, changes) {
+  const current = (await getEmployees(tenantId)).find((e) => e.id === id);
+  if (!current) throw new Error('Employee not found');
+  const record = { ...current, ...changes, id, tenant_id: tenantId };
+  saveEmployee(record);
+  return record;
+}
+export function clearEmployees(tenantId) {
+  requireText(tenantId, 'tenantId');
+  localStorage.removeItem(employeeKey(tenantId));
 }
