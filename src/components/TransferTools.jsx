@@ -20,8 +20,8 @@ const completion = (t) => {
 const line = (t) => `${t.title} (${t.project_name}): ${t.status}, ${completion(t)} complete`;
 const person = (e) => `${e.name} (${e.email ?? 'no email on record'})`;
 
-export function TransferModal({ fromId, data, latestHash, preview, onConfirm, onClose }) {
-  const [toId, setToId] = useState('');
+export function TransferModal({ fromId, initialToId = '', data, latestHash, preview, onConfirm, onClose }) {
+  const [toId, setToId] = useState(initialToId);
   const [picked, setPicked] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

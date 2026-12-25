@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle, ArrowRightLeft, Link2, Link2Off, Loader2, ShieldCheck, Users, Waypoints,
+  AlertTriangle, ArrowRightLeft, LayoutDashboard, Link2, Link2Off, ListChecks, Loader2, ScrollText,
+  ShieldCheck, Users, Waypoints,
 } from 'lucide-react';
 import {
   Bar, BarChart, CartesianGrid, PolarAngleAxis, RadialBar, RadialBarChart,
@@ -28,6 +29,24 @@ const TONES = {
 const RISK_TONE = { High: 'red', Medium: 'amber', Low: 'emerald' };
 const COMPLEXITY_TONE = { Critical: 'red', High: 'amber', Medium: 'indigo', Low: 'slate' };
 const STATUS_TONE = { Blocked: 'red', 'In Progress': 'indigo', Pending: 'amber', Done: 'emerald' };
+
+const TABS = [
+  { id: 'overview', label: 'Overview', subtitle: 'Health & risks.', icon: LayoutDashboard },
+  { id: 'team', label: 'Team', subtitle: 'Load & backups.', icon: Users },
+  { id: 'tasks', label: 'Tasks', subtitle: 'Work & blockers.', icon: ListChecks },
+  { id: 'transfer', label: 'Transfer', subtitle: 'Exits & handovers.', icon: ArrowRightLeft },
+  { id: 'audit', label: 'Audit', subtitle: 'Logs & settings.', icon: ScrollText },
+];
+
+const TASK_FILTERS = [
+  { id: 'all', label: 'All', match: () => true },
+  { id: 'severe', label: 'Critical & High', match: (t) => ['Critical', 'High'].includes(t.complexity) },
+  { id: 'blocked', label: 'Blocked', match: (t) => t.status === 'Blocked' },
+  { id: 'pending', label: 'Pending', match: (t) => t.status === 'Pending' },
+];
+
+// Shown separately (or internal) in the audit log; every other text field is listed as recorded.
+const LOG_META = ['id', 'tenant_id', 'prev_hash', 'current_hash', 'created_at', 'timestamp'];
 
 const loadColor = (load) => (load >= 80 ? RED : load >= 65 ? AMBER : EMERALD);
 
@@ -85,10 +104,10 @@ function SimulateButton({ employee, onSelect }) {
       type="button"
       onClick={() => onSelect?.(employee)}
       aria-label={`Simulate Exit / Handover for ${employee.name}`}
-      className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#6366F1] px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300"
+      className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#6366F1]/40 px-3 py-1.5 text-xs font-medium text-indigo-300 transition-colors hover:bg-[#6366F1]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300"
     >
-      <ArrowRightLeft className="size-4" aria-hidden="true" />
-      Simulate Exit / Handover
+      <ArrowRightLeft className="size-3.5" aria-hidden="true" />
+      Simulate Exit
     </button>
   );
 }
@@ -97,10 +116,10 @@ function TransferButton({ employee, activeCount, onTransfer }) {
   if (!activeCount) return null;
   const tone = employee.current_load >= 80
     ? 'border-[#6366F1] bg-[#6366F1] text-white hover:bg-indigo-400'
-    : 'border-slate-700 text-slate-300 hover:bg-slate-800';
+    : 'border-transparent text-slate-400 hover:bg-slate-800 hover:text-slate-200';
   return (
     <button type="button" onClick={() => onTransfer?.(employee)} aria-label={`Transfer work from ${employee.name}`}
-      className={`cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-indigo-300 ${tone}`}>
+      className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-indigo-300 ${tone}`}>
       Transfer Work
     </button>
   );
@@ -125,6 +144,64 @@ function ChainPill({ chain }) {
   );
 }
 
+function SectionHeader({ tab, children }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight">{tab.label}</h2>
+        <p className="text-sm text-slate-400">{tab.subtitle}</p>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function AuditLog({ logs }) {
+  return (
+    <section aria-labelledby="audit-log-heading" className={`${CARD} overflow-hidden`}>
+      <h3 id="audit-log-heading" className="p-4 text-lg font-semibold">Audit Chain and handover history</h3>
+      {!logs.length && <p className="px-4 pb-4 text-sm text-slate-400">No audit entries yet.</p>}
+      <ol className="divide-y divide-slate-800 border-t border-slate-800">
+        {[...logs].reverse().map((log) => {
+          const at = log.created_at ?? log.timestamp;
+          return (
+            <li key={log.current_hash} className="space-y-1 px-4 py-3">
+              {Object.entries(log)
+                .filter(([key, value]) => !LOG_META.includes(key) && typeof value === 'string' && value)
+                .map(([key, value]) => <p key={key} className="break-words text-sm">{value}</p>)}
+              {at && <p className="text-xs text-slate-400">{new Date(at).toLocaleString('en-GB', { timeZoneName: 'short' })}</p>}
+              <p className="break-all font-mono text-xs text-slate-500">Hash {log.current_hash}</p>
+              <p className="break-all font-mono text-xs text-slate-500">Previous {log.prev_hash}</p>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function BottomNav({ active, onChange }) {
+  return (
+    <nav aria-label="Workspace" className="fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex justify-center px-3">
+      <ul className="flex w-full max-w-md gap-1 rounded-2xl border border-slate-700/60 bg-slate-900/70 p-1.5 shadow-2xl shadow-black/50 backdrop-blur-md">
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <li key={id} className="min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => onChange(id)}
+              aria-current={active === id ? 'page' : undefined}
+              className={`flex w-full cursor-pointer flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-indigo-300 ${active === id ? 'bg-[#6366F1] text-white' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'}`}
+            >
+              <Icon className="size-5" aria-hidden="true" />
+              {label}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 function NameButton({ employee, onOpen }) {
   return (
     <button type="button" onClick={() => onOpen(employee)} className="cursor-pointer text-left hover:underline">
@@ -133,9 +210,13 @@ function NameButton({ employee, onOpen }) {
   );
 }
 
-export default function RiskDashboard({ employees = [], tasks = [], auditLogs = [], onSelectEmployee, onEmployeeAdded, onTransfer }) {
+export default function RiskDashboard({ employees = [], tasks = [], auditLogs = [], onSelectEmployee, onEmployeeAdded, onTransfer, reassignConsole, onReset }) {
   const [adding, setAdding] = useState(false);
   const [profile, setProfile] = useState(null);
+  const [tab, setTab] = useState('overview');
+  const [taskFilter, setTaskFilter] = useState('all');
+  const [fromPick, setFromPick] = useState('');
+  const [toPick, setToPick] = useState('');
   const chain = useAuditChain(auditLogs);
   const tenantId = employees[0]?.tenant_id ?? 'acme-corp-01';
 
@@ -159,22 +240,125 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
     fill: loadColor(employee.current_load),
   }));
 
+  const [overviewTab, teamTab, tasksTab, transferTab, auditTab] = TABS;
+  const shownTasks = tasks.filter(TASK_FILTERS.find((f) => f.id === taskFilter).match);
+  const sources = employees.filter((e) => tasks.some((t) => t.assignee_id === e.id && t.status !== 'Done'));
+  // Drop a pick that no longer applies, e.g. once all of that person's work has moved.
+  const fromId = sources.some((e) => e.id === fromPick) ? fromPick : '';
+  const toId = toPick !== fromId && employees.some((e) => e.id === toPick) ? toPick : '';
+  const select = 'w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 focus-visible:outline-2 focus-visible:outline-[#6366F1]';
+
+  const changeTab = (id) => {
+    setTab(id);
+    window.scrollTo(0, 0);
+  };
+
   return (
-    <div className="min-h-screen bg-[#0F172A] px-4 py-6 text-slate-100 sm:px-8">
+    <div className="min-h-screen bg-[#0F172A] px-4 pt-6 pb-24 text-slate-100 sm:px-8">
       <div className="mx-auto max-w-7xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="grid size-10 place-items-center rounded-xl bg-[#6366F1]">
-              <Waypoints className="size-6 text-white" aria-hidden="true" />
-            </span>
-            <h1 className="text-2xl font-semibold tracking-tight">WorkSphere</h1>
+        <header className="flex items-center gap-3">
+          <span className="grid size-10 place-items-center rounded-xl bg-[#6366F1]">
+            <Waypoints className="size-6 text-white" aria-hidden="true" />
+          </span>
+          <h1 className="text-2xl font-semibold tracking-tight">WorkSphere</h1>
+        </header>
+
+        {/* Overview mounts only when shown so the charts always measure a visible box.
+            The other tabs stay mounted, keeping the simulator pick and task filter. */}
+        {tab === 'overview' && (
+          <div className="space-y-6">
+            <SectionHeader tab={overviewTab} />
+
+          <section aria-label="Key metrics" className="grid gap-4 lg:grid-cols-4">
+            <div className={`${CARD} p-5`}>
+              <h2 className="text-sm font-medium text-slate-300">Work Continuity Score</h2>
+              <div className="relative h-44">
+                <ResponsiveContainer width="100%" height="100%">
+                  <RadialBarChart data={[{ score, fill: scoreColor }]} innerRadius="72%" outerRadius="100%" startAngle={90} endAngle={-270}>
+                    <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
+                    <RadialBar dataKey="score" cornerRadius={8} background={{ fill: '#1E293B' }} />
+                  </RadialBarChart>
+                </ResponsiveContainer>
+                <p className="absolute inset-0 grid place-items-center text-3xl font-semibold tabular-nums">
+                  {employees.length ? `${score}%` : '–'}
+                </p>
+              </div>
+              <p className="text-center text-xs text-slate-400">{under80} of {employees.length} people below 80% load</p>
+            </div>
+
+            <div className={`${CARD} min-w-0 p-5 lg:col-span-2`}>
+              <h2 className="mb-3 text-sm font-medium text-slate-300">Team Workload Distribution</h2>
+              <div className="h-52">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={workload} margin={{ left: -20, right: 8 }}>
+                    <CartesianGrid stroke="#1E293B" vertical={false} />
+                    <XAxis dataKey="id" tickFormatter={(id) => names.get(id)?.split(' ')[0]} stroke="#94A3B8" fontSize={12} tickLine={false} />
+                    <YAxis domain={[0, 100]} stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} />
+                    <Tooltip
+                      cursor={{ fill: '#1E293B' }}
+                      contentStyle={{ background: '#0F172A', border: '1px solid #334155', borderRadius: 8 }}
+                      labelStyle={{ color: '#F1F5F9' }}
+                      itemStyle={{ color: '#CBD5E1' }}
+                      labelFormatter={(id) => names.get(id)}
+                      formatter={(value) => [`${value}%`, 'Load']}
+                    />
+                    <ReferenceLine y={80} stroke={RED} strokeDasharray="4 4" />
+                    <Bar dataKey="load" radius={[4, 4, 0, 0]} maxBarSize={36} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className={`${CARD} flex flex-col justify-between gap-3 p-5`}>
+              <h2 className="flex items-center gap-2 text-sm font-medium text-slate-300">
+                <Users className="size-4" aria-hidden="true" />
+                High-Risk Employees
+              </h2>
+              <p className={`text-6xl font-semibold tabular-nums ${highRisk.length ? 'text-[#EF4444]' : 'text-[#10B981]'}`}>
+                {highRisk.length}
+              </p>
+              <p className="text-xs text-slate-400">Load of 80% or more, or 3+ open Critical/High tasks</p>
+            </div>
+          </section>
+
+            <section aria-label="Risk alerts" className="space-y-3">
+              <h3 className="text-lg font-semibold">Risk alerts</h3>
+              <div className={`grid items-start gap-4 ${highRisk.length ? 'lg:grid-cols-2' : ''}`}>
+                <BusFactorCard employees={employees} tasks={tasks} />
+              {highRisk.length > 0 && (
+                <section aria-label="High-risk alerts" className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-5">
+                  <h2 className="flex items-center gap-3 font-medium">
+                    <span className="relative flex size-2.5" aria-hidden="true">
+                      <span className="absolute size-full rounded-full bg-[#EF4444] opacity-60 motion-safe:animate-ping" />
+                      <span className="relative size-2.5 rounded-full bg-[#EF4444]" />
+                    </span>
+                    Work depends too heavily on these people
+                  </h2>
+                  <ul className="mt-3 divide-y divide-[#EF4444]/20">
+                    {highRisk.map(({ employee, activeCount, severe }) => (
+                      <li key={employee.id} className="flex flex-wrap items-center justify-between gap-3 py-3 last:pb-0">
+                        <p className="flex items-center gap-2 text-sm">
+                          <AlertTriangle className="size-4 text-[#EF4444]" aria-hidden="true" />
+                          <span>
+                            <strong><NameButton employee={employee} onOpen={setProfile} /></strong>: {employee.current_load}% load, {severe} open Critical/High {severe === 1 ? 'task' : 'tasks'}
+                          </span>
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <TransferButton employee={employee} activeCount={activeCount} onTransfer={onTransfer} />
+                          <SimulateButton employee={employee} onSelect={onSelectEmployee} />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              </div>
+            </section>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Badge tone="indigo">
-              <ShieldCheck className="size-3.5" aria-hidden="true" />
-              Tenant: {tenantId} • RLS Protected
-            </Badge>
-            <ChainPill chain={chain} />
+        )}
+
+        <div hidden={tab !== 'team'} className="space-y-6">
+          <SectionHeader tab={teamTab}>
             <button
               type="button"
               onClick={() => setAdding(true)}
@@ -182,174 +366,166 @@ export default function RiskDashboard({ employees = [], tasks = [], auditLogs = 
             >
               + Add Employee
             </button>
-          </div>
-        </header>
+          </SectionHeader>
 
-        <section aria-label="Key metrics" className="grid gap-4 lg:grid-cols-4">
-          <div className={`${CARD} p-5`}>
-            <h2 className="text-sm font-medium text-slate-300">Work Continuity Score</h2>
-            <div className="relative h-44">
-              <ResponsiveContainer width="100%" height="100%">
-                <RadialBarChart data={[{ score, fill: scoreColor }]} innerRadius="72%" outerRadius="100%" startAngle={90} endAngle={-270}>
-                  <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
-                  <RadialBar dataKey="score" cornerRadius={8} background={{ fill: '#1E293B' }} />
-                </RadialBarChart>
-              </ResponsiveContainer>
-              <p className="absolute inset-0 grid place-items-center text-3xl font-semibold tabular-nums">
-                {employees.length ? `${score}%` : '–'}
-              </p>
+          <section aria-labelledby="team-heading">
+            <h3 id="team-heading" className="sr-only">Employee risk</h3>
+            {!profiles.length && <p className="text-sm text-slate-400">No employees for this tenant yet.</p>}
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {profiles.map(({ employee, activeCount, risk }) => (
+                <article
+                  key={employee.id}
+                  onClick={(e) => !e.target.closest('button') && setProfile(employee)}
+                  className={`${CARD} flex cursor-pointer flex-col gap-4 p-4`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="font-semibold"><NameButton employee={employee} onOpen={setProfile} /></h3>
+                      <p className="text-sm text-slate-300">{employee.role}</p>
+                      <p className="text-xs text-slate-400">{employee.department}, {employee.status}</p>
+                    </div>
+                    <Badge tone={RISK_TONE[risk]}>{risk} risk</Badge>
+                  </div>
+                  <div className="mt-auto">
+                    <div className="mb-1 flex justify-between text-xs text-slate-400">
+                      <span>Load {employee.current_load}%</span>
+                      <span>{activeCount} active {activeCount === 1 ? 'task' : 'tasks'}</span>
+                    </div>
+                    <div
+                      role="progressbar"
+                      aria-label={`${employee.name} load`}
+                      aria-valuenow={employee.current_load}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      className="h-2 overflow-hidden rounded-full bg-slate-800"
+                    >
+                      <div className="h-full rounded-full" style={{ width: `${employee.current_load}%`, background: loadColor(employee.current_load) }} />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
+                    <SimulateButton employee={employee} onSelect={onSelectEmployee} />
+                    <TransferButton employee={employee} activeCount={activeCount} onTransfer={onTransfer} />
+                  </div>
+                </article>
+              ))}
             </div>
-            <p className="text-center text-xs text-slate-400">{under80} of {employees.length} people below 80% load</p>
-          </div>
-
-          <div className={`${CARD} min-w-0 p-5 lg:col-span-2`}>
-            <h2 className="mb-3 text-sm font-medium text-slate-300">Team Workload Distribution</h2>
-            <div className="h-52">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={workload} margin={{ left: -20, right: 8 }}>
-                  <CartesianGrid stroke="#1E293B" vertical={false} />
-                  <XAxis dataKey="id" tickFormatter={(id) => names.get(id)?.split(' ')[0]} stroke="#94A3B8" fontSize={12} tickLine={false} />
-                  <YAxis domain={[0, 100]} stroke="#94A3B8" fontSize={12} tickLine={false} axisLine={false} />
-                  <Tooltip
-                    cursor={{ fill: '#1E293B' }}
-                    contentStyle={{ background: '#0F172A', border: '1px solid #334155', borderRadius: 8 }}
-                    labelStyle={{ color: '#F1F5F9' }}
-                    itemStyle={{ color: '#CBD5E1' }}
-                    labelFormatter={(id) => names.get(id)}
-                    formatter={(value) => [`${value}%`, 'Load']}
-                  />
-                  <ReferenceLine y={80} stroke={RED} strokeDasharray="4 4" />
-                  <Bar dataKey="load" radius={[4, 4, 0, 0]} maxBarSize={36} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className={`${CARD} flex flex-col justify-between gap-3 p-5`}>
-            <h2 className="flex items-center gap-2 text-sm font-medium text-slate-300">
-              <Users className="size-4" aria-hidden="true" />
-              High-Risk Employees
-            </h2>
-            <p className={`text-6xl font-semibold tabular-nums ${highRisk.length ? 'text-[#EF4444]' : 'text-[#10B981]'}`}>
-              {highRisk.length}
-            </p>
-            <p className="text-xs text-slate-400">Load of 80% or more, or 3+ open Critical/High tasks</p>
-          </div>
-        </section>
-
-        <div className="grid gap-4 lg:grid-cols-2">
-          <ExitSimulator employees={employees} tasks={tasks} score={score} />
-          <BusFactorCard employees={employees} tasks={tasks} />
+          </section>
         </div>
 
-        {highRisk.length > 0 && (
-          <section aria-label="High-risk alerts" className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-4">
-            <h2 className="flex items-center gap-3 font-medium">
-              <span className="relative flex size-2.5" aria-hidden="true">
-                <span className="absolute size-full rounded-full bg-[#EF4444] opacity-60 motion-safe:animate-ping" />
-                <span className="relative size-2.5 rounded-full bg-[#EF4444]" />
-              </span>
-              Work depends too heavily on these people
-            </h2>
-            <ul className="mt-3 divide-y divide-[#EF4444]/20">
-              {highRisk.map(({ employee, activeCount, severe }) => (
-                <li key={employee.id} className="flex flex-wrap items-center justify-between gap-3 py-3 last:pb-0">
-                  <p className="flex items-center gap-2 text-sm">
-                    <AlertTriangle className="size-4 text-[#EF4444]" aria-hidden="true" />
-                    <span>
-                      <strong><NameButton employee={employee} onOpen={setProfile} /></strong>: {employee.current_load}% load, {severe} open Critical/High {severe === 1 ? 'task' : 'tasks'}
-                    </span>
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <TransferButton employee={employee} activeCount={activeCount} onTransfer={onTransfer} />
-                    <SimulateButton employee={employee} onSelect={onSelectEmployee} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <div hidden={tab !== 'tasks'} className="space-y-6">
+          <SectionHeader tab={tasksTab} />
 
-        <section aria-labelledby="team-heading">
-          <h2 id="team-heading" className="mb-3 text-lg font-semibold">Employee risk</h2>
-          {!profiles.length && <p className="text-sm text-slate-400">No employees for this tenant yet.</p>}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {profiles.map(({ employee, activeCount, risk }) => (
-              <article
-                key={employee.id}
-                onClick={(e) => !e.target.closest('button') && setProfile(employee)}
-                className={`${CARD} flex cursor-pointer flex-col gap-4 p-4`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-semibold"><NameButton employee={employee} onOpen={setProfile} /></h3>
-                    <p className="text-sm text-slate-300">{employee.role}</p>
-                    <p className="text-xs text-slate-400">{employee.department}, {employee.status}</p>
-                  </div>
-                  <Badge tone={RISK_TONE[risk]}>{risk} risk</Badge>
-                </div>
-                <div className="mt-auto">
-                  <div className="mb-1 flex justify-between text-xs text-slate-400">
-                    <span>Load {employee.current_load}%</span>
-                    <span>{activeCount} active {activeCount === 1 ? 'task' : 'tasks'}</span>
-                  </div>
-                  <div
-                    role="progressbar"
-                    aria-label={`${employee.name} load`}
-                    aria-valuenow={employee.current_load}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    className="h-2 overflow-hidden rounded-full bg-slate-800"
+          <section aria-labelledby="ledger-heading" className={`${CARD} overflow-hidden`}>
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <h3 id="ledger-heading" className="text-lg font-semibold">Task and dependency ledger</h3>
+              <div role="group" aria-label="Filter tasks" className="flex flex-wrap gap-1.5">
+                {TASK_FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setTaskFilter(f.id)}
+                    aria-pressed={taskFilter === f.id}
+                    className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-indigo-300 ${taskFilter === f.id ? TONES.indigo : 'border-slate-700 text-slate-400 hover:bg-slate-800'}`}
                   >
-                    <div className="h-full rounded-full" style={{ width: `${employee.current_load}%`, background: loadColor(employee.current_load) }} />
-                  </div>
-                </div>
-                <TransferButton employee={employee} activeCount={activeCount} onTransfer={onTransfer} />
-                <SimulateButton employee={employee} onSelect={onSelectEmployee} />
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section aria-labelledby="ledger-heading" className={`${CARD} overflow-hidden`}>
-          <h2 id="ledger-heading" className="p-4 text-lg font-semibold">Task and dependency ledger</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[56rem] text-left text-sm">
-              <thead className="border-y border-slate-800 text-slate-400">
-                <tr>
-                  {['Title', 'Project', 'Assignee', 'Complexity', 'Deadline', 'Status', 'Depends on'].map((h) => (
-                    <th key={h} scope="col" className="px-4 py-2.5 font-medium">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800">
-                {tasks.map((task) => (
-                  <tr key={task.id} className="hover:bg-slate-800/40">
-                    <td className="px-4 py-3 font-medium">{task.title}</td>
-                    <td className="px-4 py-3 text-slate-300">{task.project_name}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-300">{names.has(task.assignee_id)
-                        ? <NameButton employee={employees.find((e) => e.id === task.assignee_id)} onOpen={setProfile} />
-                        : 'Unassigned'}</td>
-                    <td className="px-4 py-3"><Badge tone={COMPLEXITY_TONE[task.complexity] ?? 'slate'}>{task.complexity}</Badge></td>
-                    <td className="whitespace-nowrap px-4 py-3 tabular-nums text-slate-300">
-                      {task.deadline
-                        ? new Date(task.deadline).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-                        : '–'}
-                    </td>
-                    <td className="px-4 py-3"><Badge tone={STATUS_TONE[task.status] ?? 'slate'}>{task.status}</Badge></td>
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-400" title={titles.get(task.depends_on)}>
-                      {task.depends_on ?? '–'}
-                    </td>
-                  </tr>
+                    {f.label}
+                  </button>
                 ))}
-                {!tasks.length && (
-                  <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400">No tasks for this tenant yet.</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[56rem] text-left text-sm">
+                <thead className="border-y border-slate-800 text-slate-400">
+                  <tr>
+                    {['Title', 'Project', 'Assignee', 'Complexity', 'Deadline', 'Status', 'Depends on'].map((h) => (
+                      <th key={h} scope="col" className="px-4 py-2.5 font-medium">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {shownTasks.map((task) => (
+                    <tr key={task.id} className="hover:bg-slate-800/40">
+                      <td className="px-4 py-3 font-medium">{task.title}</td>
+                      <td className="px-4 py-3 text-slate-300">{task.project_name}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-slate-300">{names.has(task.assignee_id)
+                          ? <NameButton employee={employees.find((e) => e.id === task.assignee_id)} onOpen={setProfile} />
+                          : 'Unassigned'}</td>
+                      <td className="px-4 py-3"><Badge tone={COMPLEXITY_TONE[task.complexity] ?? 'slate'}>{task.complexity}</Badge></td>
+                      <td className="whitespace-nowrap px-4 py-3 tabular-nums text-slate-300">
+                        {task.deadline
+                          ? new Date(task.deadline).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+                          : '–'}
+                      </td>
+                      <td className="px-4 py-3"><Badge tone={STATUS_TONE[task.status] ?? 'slate'}>{task.status}</Badge></td>
+                      <td className="whitespace-nowrap px-4 py-3 text-slate-400" title={titles.get(task.depends_on)}>
+                        {task.depends_on ?? '–'}
+                      </td>
+                    </tr>
+                  ))}
+                  {!shownTasks.length && (
+                    <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400">{tasks.length ? 'No tasks match this filter.' : 'No tasks for this tenant yet.'}</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <div hidden={tab !== 'transfer'} className="space-y-6">
+          <SectionHeader tab={transferTab} />
+          <ExitSimulator employees={employees} tasks={tasks} score={score} />
+          {reassignConsole}
+          <section aria-labelledby="quick-transfer-heading" className={`${CARD} space-y-3 p-5`}>
+            <div>
+              <h3 id="quick-transfer-heading" className="text-lg font-semibold">Transfer Work</h3>
+              <p className="text-xs text-slate-400">Pick tasks, confirm, and export the handover PDF in the next step.</p>
+            </div>
+            <div className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+              <label className="block text-sm text-slate-300">From
+                <select value={fromId} onChange={(e) => setFromPick(e.target.value)} className={`${select} mt-1`}>
+                  <option value="">Select a person</option>
+                  {sources.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.current_load}%)</option>)}
+                </select>
+              </label>
+              <label className="block text-sm text-slate-300">To
+                <select value={toId} onChange={(e) => setToPick(e.target.value)} className={`${select} mt-1`}>
+                  <option value="">Select a teammate</option>
+                  {employees.filter((e) => e.id !== fromId).map((e) => <option key={e.id} value={e.id}>{e.name} ({e.current_load}%)</option>)}
+                </select>
+              </label>
+              <button
+                type="button"
+                disabled={!fromId || !toId}
+                onClick={() => onTransfer?.({ id: fromId }, toId)}
+                className="cursor-pointer rounded-lg bg-[#6366F1] px-4 py-2 text-sm font-medium text-white hover:bg-indigo-400 focus-visible:outline-2 focus-visible:outline-indigo-300 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Transfer Work
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <div hidden={tab !== 'audit'} className="space-y-6">
+          <SectionHeader tab={auditTab} />
+          <section aria-label="Workspace" className={`${CARD} flex flex-wrap items-center justify-between gap-3 p-5`}>
+            <div className="flex flex-wrap gap-2">
+              <Badge tone="indigo">
+                <ShieldCheck className="size-3.5" aria-hidden="true" />
+                Tenant: {tenantId} • RLS Protected
+              </Badge>
+              <ChainPill chain={chain} />
+            </div>
+            <button
+              type="button"
+              onClick={onReset}
+              className="cursor-pointer rounded-lg border border-slate-800 px-3 py-1.5 text-xs text-slate-400 hover:bg-slate-800 hover:text-slate-200 focus-visible:outline-2 focus-visible:outline-indigo-300"
+            >
+              Reset Demo Data
+            </button>
+          </section>
+          <AuditLog logs={auditLogs} />
+        </div>
       </div>
+      <BottomNav active={tab} onChange={changeTab} />
       {adding && (
         <AddEmployeeModal
           tenantId={tenantId}
