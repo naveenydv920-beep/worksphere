@@ -1,16 +1,53 @@
-# React + Vite
+# KeepFlow (WorkSphere) 🚀
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A lightweight continuity-risk and smart handover workspace built for modern teams. KeepFlow helps managers spot overload, prevent single-point-of-failure (Bus Factor) risks, reassign work live, simulate unexpected exits, and verify every action through a tamper-evident audit timeline.
 
-Currently, two official plugins are available:
+## 🌐 Live Demo
+•⁠  ⁠*Live App:* https://keepflow.netlify.app
+•⁠  ⁠*GitHub Repository:* https://github.com/naveenydv920-beep/worksphere
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+---
 
-## React Compiler
+## 🎯 Problem Statement
+When a key team member is overloaded or suddenly takes leave, critical tasks get blocked and institutional knowledge gets lost. Spreadsheets and basic task trackers rarely show *who is a continuity risk* or *how to safely rebalance work in seconds*.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## ✨ Key Features
 
-## Expanding the ESLint configuration
+1.⁠ ⁠*5-Tab Clean SaaS Workspace (Floating Bottom Dock)*
+   - *Overview* (Health & risks): Quick snapshot cards (Open, Blocked, Critical/High tasks) and a *"Needs Attention"* action strip that jumps directly to Tasks or Transfer.
+   - *Team* (Load & backups): Employee profiles, live workload monitoring, Bus Factor tracking with smart backup suggestions, and quick *Add Employee* modal.
+   - *Tasks* (Work & blockers): Track task statuses, priorities, and blockers with instant filtering.
+   - *Transfer* (Exits & handovers):
+     - *Live Task Reassignment* (top)
+     - *Transfer Work* quick picker + Handover modal with PDF export (middle)
+     - *What-If 5-Day Exit Simulator* (bottom)
+   - *Audit* (Logs & settings): Human-readable timeline of every action (Task Blocked, Risk Flag Raised, Status Changed, Work Transferred) with a collapsible *"Show verification hash"* toggle, *Audit Chain Verified* badge, and *Reset Demo Data* control.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+2.⁠ ⁠*Tamper-Evident Audit Chain*
+   - Cryptographic SHA hash linking keeps stored logs verifiable while displaying clean, plain-English descriptions and timestamps by default.
+
+3.⁠ ⁠*Zero-Setup Persistence*
+   - Full ⁠ localStorage ⁠ sync so demos, new employees, handovers, and simulations persist across page refreshes without needing a backend server.
+
+---
+
+## 🛠 Tech Stack
+•⁠  ⁠*Frontend:* React, Vite, Tailwind CSS
+•⁠  ⁠*State & Storage:* React Hooks + ⁠ localStorage ⁠ sync
+•⁠  ⁠*Export & Utilities:* Client-side PDF Handover Export, Audit Hash Verification Chain
+•⁠  ⁠*Deployment:* Netlify (auto-deployed from ⁠ main ⁠)
+
+---
+
+## 🚀 Run Locally
+
+```bash
+# 1. Clone the repository
+git clone [https://github.com/naveenydv920-beep/worksphere.git](https://github.com/naveenydv920-beep/worksphere.git)
+cd worksphere/frontend
+
+# 2. Install dependencies
+npm install
+
+# 3. Start the dev server
+npm run dev
