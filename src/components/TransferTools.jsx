@@ -4,7 +4,7 @@ import { appendAuditLog } from '../services/api';
 
 export const LOAD_WEIGHTS = { Critical: 18, High: 12, Medium: 7, Low: 7 };
 const ESTIMATE = { Done: 100, 'In Progress': 50, Blocked: 25, Pending: 0 };
-const CARD = 'rounded-xl border border-slate-800 bg-slate-900/80 backdrop-blur';
+const CARD = 'rounded-xl border border-slate-800 bg-slate-900';
 const FIELD = 'w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 focus-visible:outline-2 focus-visible:outline-[#6366F1]';
 const BUTTON = 'cursor-pointer rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-indigo-300 disabled:cursor-not-allowed disabled:opacity-50';
 const PRINT_CSS = `#transfer-print{display:none}
@@ -178,7 +178,7 @@ export function BusFactorCard({ employees, tasks }) {
       {!solo.length && <p className="mt-3 text-sm text-[#10B981]">No single-person Critical or High work found.</p>}
       <ul className="mt-3 max-h-64 space-y-2 overflow-y-auto">
         {solo.map((t) => (
-          <li key={t.id} className="rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-2 text-sm">
+          <li key={t.id} className="rounded-lg border border-[#F59E0B]/30 bg-[#F59E0B]/14 p-2 text-sm">
             {t.title}
             <span className="block text-xs text-slate-300">{t.project_name}: only {employees.find((e) => e.id === t.assignee_id).name}</span>
             <BackupSuggestion task={t} employees={employees} />

@@ -1,1 +1,82 @@
 @import "tailwindcss";
+/* Linear Obsidian theme.
+   Remapping Tailwind's slate scale restyles existing slate-* classes without touching JSX. */
+@theme {
+  --color-canvas: #0B0D12;
+  --color-elevated: #1A1F2C;
+  --color-field: #0E1118;
+
+  --color-slate-100: #F3F4F6; /* primary text */
+  --color-slate-200: #F3F4F6;
+  --color-slate-300: #C2C8D6; /* secondary text */
+  --color-slate-400: #8B92A5; /* muted text */
+  --color-slate-500: #8B92A5;
+  --color-slate-700: #232836; /* hairline border */
+  --color-slate-800: #232836;
+  --color-slate-900: #13161F; /* card / modal / dock surface */
+  --color-slate-950: #0E1118;
+
+  --color-indigo-400: #4F46E5; /* only used as the primary button hover */
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-slate-100);
+  }
+}
+
+/* Unlayered on purpose so these win over utility classes.
+   Screen only, so the handover PDF is unaffected. */
+@media screen {
+  :root {
+    color-scheme: dark;
+  }
+
+  body {
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Skip uppercase labels so their tracking-wider utility applies. */
+  :is(h1, h2, h3, h4):not(.tracking-wider) {
+    letter-spacing: -0.02em;
+  }
+
+  input:not([type="checkbox"], [type="radio"]),
+  select,
+  textarea {
+    background-color: var(--color-field);
+    color: var(--color-slate-100);
+  }
+
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #6366F1;
+    outline-offset: 1px;
+  }
+
+  option {
+    background-color: var(--color-field);
+    color: var(--color-slate-100);
+  }
+
+  ::placeholder {
+    color: var(--color-slate-400);
+    opacity: 1;
+  }
+
+  /* Solid muted colours instead of faded opacity, so labels stay readable. */
+  button:disabled {
+    opacity: 1;
+    background-color: var(--color-elevated);
+    border: 1px solid var(--color-slate-800);
+    color: var(--color-slate-400);
+  }
+
+  select:disabled {
+    opacity: 1;
+    color: var(--color-slate-400);
+  }
+}
